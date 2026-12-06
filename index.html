@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2E8B57">
+  <meta name="description" content="Ecosys - Balance your ecosystem in this pixel art simulation game">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <title>Ecosys</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Game will be rendered here -->
+    <div id="menu" class="menu">
+      <h1>ECOSYS</h1>
+      <p>Balance the World</p>
+      <div class="ecosystem-selector">
+        <h2>Choose Your Ecosystem</h2>
+        <div class="ecosystem-options">
+          <button class="ecosystem-btn" data-ecosystem="forest">
+            <span class="icon">🌲</span>
+            <span class="name">Forest</span>
+          </button>
+          <button class="ecosystem-btn" data-ecosystem="desert">
+            <span class="icon">🏜️</span>
+            <span class="name">Desert</span>
+          </button>
+          <button class="ecosystem-btn" data-ecosystem="island">
+            <span class="icon">🏝️</span>
+            <span class="name">Island</span>
+          </button>
+          <button class="ecosystem-btn" data-ecosystem="lab">
+            <span class="icon">🧪</span>
+            <span class="name">Lab</span>
+          </button>
+          <button class="ecosystem-btn" data-ecosystem="scifi">
+            <span class="icon">👽</span>
+            <span class="name">Sci-Fi</span>
+          </button>
+        </div>
+      </div>
+      <div class="mode-selector">
+        <h2>Game Mode</h2>
+        <div class="mode-options">
+          <button class="mode-btn active" data-mode="creative">Creative Mode</button>
+        </div>
+      </div>
+    </div>
+    
+    <div id="game-container" class="hidden">
+      <div id="hud">
+        <div class="hud-left">
+          <div class="resource-bar">
+            <span class="resource-label">🌿 Nourriture</span>
+            <div class="bar-container">
+              <div id="food-bar" class="bar" style="width: 100%;"></div>
+            </div>
+            <span id="food-value" class="resource-value">100</span>
+          </div>
+          <div class="resource-bar">
+            <span class="resource-label">💧 Eau</span>
+            <div class="bar-container">
+              <div id="water-bar" class="bar" style="width: 100%;"></div>
+            </div>
+            <span id="water-value" class="resource-value">100</span>
+          </div>
+          <div class="resource-bar">
+            <span class="resource-label">🌡️ Température</span>
+            <div class="bar-container">
+              <div id="temp-bar" class="bar" style="width: 50%;"></div>
+            </div>
+            <span id="temp-value" class="resource-value">20°C</span>
+          </div>
+        </div>
+        <div class="hud-center">
+          <div id="turn-counter">Tour: 1</div>
+          <div id="actions-remaining">Actions: 5</div>
+        </div>
+        <div class="hud-right">
+          <button id="menu-btn" class="btn-icon">⚙️</button>
+          <button id="pause-btn" class="btn-icon">⏸️</button>
+        </div>
+      </div>
+      
+      <canvas id="game-canvas"></canvas>
+      
+      <div id="toolbar" class="toolbar">
+        <div class="toolbar-section">
+          <h3>Espèces</h3>
+          <div class="species-grid" id="species-grid"></div>
+        </div>
+        <div class="toolbar-section">
+          <h3>Ressources</h3>
+          <div class="resource-grid" id="resource-grid"></div>
+        </div>
+        <div class="toolbar-section">
+          <h3>Politiques</h3>
+          <div class="policy-grid" id="policy-grid"></div>
+        </div>
+      </div>
+      
+      <div id="event-log" class="event-log">
+        <div class="log-entries"></div>
+      </div>
+    </div>
+    
+    <div id="modal" class="modal hidden">
+      <div class="modal-content">
+        <span class="close-btn">&times;</span>
+        <div id="modal-body"></div>
+      </div>
+    </div>
+    
+    <div id="pause-menu" class="modal hidden">
+      <div class="modal-content">
+        <h2>Pause</h2>
+        <button id="resume-btn" class="btn">Reprendre</button>
+        <button id="save-btn" class="btn">Sauvegarder</button>
+        <button id="quit-btn" class="btn">Quitter</button>
+      </div>
+    </div>
+  </div>
+  
+  <script type="module" src="/src/main.ts"></script>
+  <script>
+    // Register service worker for PWA
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/service-worker.js')
+          .then(registration => {
+            console.log('ServiceWorker registration successful');
+          })
+          .catch(err => {
+            console.log('ServiceWorker registration failed: ', err);
+          });
+      });
+    }
+  </script>
+</body>
+</html>
