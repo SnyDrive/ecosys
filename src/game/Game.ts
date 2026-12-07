@@ -104,6 +104,9 @@ export class Game {
   height: number = 20;
   cellSize: number = 32;
   
+  // Score
+  score: number = 0;
+  
   // Resources
   food: number = 100;
   water: number = 100;
@@ -131,6 +134,7 @@ export class Game {
     tempValue: HTMLElement | null;
     turnCounter: HTMLElement | null;
     actionsRemaining: HTMLElement | null;
+    scoreCounter: HTMLElement | null;
     speciesGrid: HTMLElement | null;
     resourceGrid: HTMLElement | null;
     policyGrid: HTMLElement | null;
@@ -144,6 +148,7 @@ export class Game {
     tempValue: null,
     turnCounter: null,
     actionsRemaining: null,
+    scoreCounter: null,
     speciesGrid: null,
     resourceGrid: null,
     policyGrid: null,
@@ -158,6 +163,9 @@ export class Game {
   
   // Selected tool
   selectedTool: { type: string; data: any } | null = null;
+  
+  // Predation animations
+  predationAnimations: { x: number; y: number; hunter: Species; prey: Species; frame: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, ecosystem: any, mode: string) {
     this.canvas = canvas;
@@ -191,6 +199,7 @@ export class Game {
       tempValue: document.getElementById('temp-value'),
       turnCounter: document.getElementById('turn-counter'),
       actionsRemaining: document.getElementById('actions-remaining'),
+      scoreCounter: document.getElementById('score-counter'),
       speciesGrid: document.getElementById('species-grid'),
       resourceGrid: document.getElementById('resource-grid'),
       policyGrid: document.getElementById('policy-grid'),
@@ -210,7 +219,7 @@ export class Game {
 
   randomizeInitialPlacement() {
     // Place some random species and resources
-    const totalInitial = 30;
+    const totalInitial = 50; // Increased from 30
     const availableSpecies = this.species.filter(s => s.max > 0);
     
     for (let i = 0; i < totalInitial; i++) {
@@ -225,10 +234,18 @@ export class Game {
       }
     }
     
-    // Set initial resources
+    // Set initial resources - start with max
     this.food = this.resources.find(r => r.type === 'food')?.max || 100;
     this.water = this.resources.find(r => r.type === 'water')?.max || 100;
     this.space = this.resources.find(r => r.type === 'space')?.max || 200;
+    
+    // Add some producers to ensure food production
+    const producers = this.species.filter(s => s.role === 'producer');
+    producers.forEach(p => {
+      if (p.count < Math.min(5, p.max)) {
+        p.count = Math.min(5, p.max);
+      }
+    });
   }
 
   setupToolbar() {
@@ -341,6 +358,16 @@ export class Game {
     quitBtn?.addEventListener('click', () => {
       this.quitGame();
     });
+    
+    // End Turn button
+    const endTurnBtn = document.getElementById('end-turn-btn');
+    endTurnBtn?.addEventListener('click', () => {
+      this.forceNextTurn();
+    });
+  }
+  
+  forceNextTurn() {
+    this.nextTurn();
   }
 
   selectTool(type: string, data: any) {
@@ -472,7 +499,8 @@ export class Game {
     if (this.isPaused) return;
     
     this.turn++;
-    this.actionsRemaining = 5;
+    this.score += 5; // Score for surviving each turn
+    this.actionsRemaining = 10; // Increased from 5 to 10
     this.selectedTool = null;
     
     // Apply policy durations
@@ -536,29 +564,74 @@ export class Game {
     // Calculate food consumption
     let foodConsumed = 0;
     
-    if (!noHunting) {
-      // Carnivores eat herbivores
-      let herbivoreCount = herbivores.reduce((sum, s) => sum + s.count, 0);
-      const carnivoreDemand = totalCarnivoreFood * 0.2; // Each carnivore needs 0.2 food units
-      const actualHunt = Math.min(herbivoreCount * 0.3, carnivoreDemand); // Can eat up to 30% of herbivores
+    if (!noHunting && carnivores.length > 0 && herbivores.length > 0) {
+      // Carnivores eat herbivores - NOW WITH VISIBLE PREDATION
+      let herbivoresList = [...herbivores];
+      let carnivoresList = [...carnivores];
+      const herbivoreCount = herbivoresList.reduce((sum, s) => sum + s.count, 0);
+      const carnivoreDemand = totalCarnivoreFood * 0.2;
+      const maxHunt = Math.min(herbivoreCount * 0.3, carnivoreDemand);
       
-      if (herbivoreCount > 0 && actualHunt > 0) {
-        const huntPerSpecies = actualHunt / herbivores.length;
-        herbivores.forEach(h => {
-          const loss = Math.min(Math.ceil(huntPerSpecies * h.count / totalHerbivoreFood), h.count);
-          h.count -= loss;
-          foodConsumed += loss;
-        });
+      // Distribute hunting across carnivores and herbivores
+      let remainingHunt = maxHunt;
+      
+      while (remainingHunt > 0 && carnivoresList.length > 0 && herbivoresList.length > 0) {
+        // Pick a random carnivore
+        const carnivoreIndex = Math.floor(Math.random() * carnivoresList.length);
+        const hunter = carnivoresList[carnivoreIndex];
+        
+        // Pick a random herbivore
+        const herbivoreIndex = Math.floor(Math.random() * herbivoresList.length);
+        const prey = herbivoresList[herbivoreIndex];
+        
+        if (prey.count > 0 && hunter.count > 0) {
+          // Find a cell where prey exists
+          let foundCell = false;
+          for (let y = 0; y < this.height && !foundCell; y++) {
+            for (let x = 0; x < this.width && !foundCell; x++) {
+              if (this.grid[y][x] === this.species.indexOf(prey) + 1) {
+                // Add predation animation
+                this.predationAnimations.push({
+                  x: x,
+                  y: y,
+                  hunter: hunter,
+                  prey: prey,
+                  frame: 0
+                });
+                
+                prey.count--;
+                remainingHunt--;
+                foodConsumed++;
+                this.score += 10; // Score for each predation
+                this.addEventLog(`💥 ${hunter.name} ate ${prey.name} at (${x},${y})! +10pts`);
+                foundCell = true;
+              }
+            }
+          }
+          
+          if (!foundCell) {
+            // No cell found, just do it randomly
+            prey.count--;
+            remainingHunt--;
+            foodConsumed++;
+            this.score += 10;
+            this.addEventLog(`💥 ${hunter.name} ate ${prey.name}! +10pts`);
+          }
+        } else {
+          // Remove empty species from arrays
+          carnivoresList = carnivoresList.filter(c => c.count > 0);
+          herbivoresList = herbivoresList.filter(h => h.count > 0);
+        }
       }
     }
     
     // Herbivores eat plants (food resource)
-    const foodConsumption = totalHerbivoreFood * 0.1; // Each herbivore consumes 0.1 food
+    const foodConsumption = totalHerbivoreFood * 0.05; // Reduced from 0.1
     this.food = Math.max(0, this.food - foodConsumption);
     foodConsumed += foodConsumption;
     
     // Water consumption
-    const waterConsumption = totalSpecies * 0.05; // Each individual consumes 0.05 water
+    const waterConsumption = totalSpecies * 0.02; // Reduced from 0.05
     this.water = Math.max(0, this.water - waterConsumption);
     
     // Temperature effect on water
@@ -570,7 +643,7 @@ export class Game {
     
     // Light effect on food production
     const lightFactor = this.light / 100;
-    const foodProduction = this.species.filter(s => s.role === 'producer').reduce((sum, s) => sum + s.count, 0) * 0.1 * lightFactor;
+    const foodProduction = this.species.filter(s => s.role === 'producer').reduce((sum, s) => sum + s.count, 0) * 0.2 * lightFactor; // Increased from 0.1
     this.food = Math.min(this.food + foodProduction, this.resources.find(r => r.type === 'food')?.max || 100);
     
     // Add some randomness to light
@@ -585,7 +658,7 @@ export class Game {
   }
 
   handleReproduction() {
-    const reproductionFactor = this.reproductionRate;
+    const reproductionFactor = this.reproductionRate * 2; // Double reproduction speed
     
     this.species.forEach(species => {
       if (species.count === 0) return;
@@ -612,12 +685,13 @@ export class Game {
       }
       
       // Calculate new individuals
-      const newCount = Math.min(species.max, species.count + Math.floor(species.count * rate));
+      const newCount = Math.min(species.max, species.count + Math.floor(species.count * rate * 2));
       const growth = newCount - species.count;
       
       if (growth > 0) {
         species.count = newCount;
-        this.addEventLog(`🐣 ${species.name}: +${growth}`);
+        this.score += growth * 5; // Score for each new individual
+        this.addEventLog(`🐣 ${species.name}: +${growth} (${species.role}) +${growth * 5}pts`);
       }
     });
   }
@@ -627,39 +701,39 @@ export class Game {
       if (species.count === 0) return;
       
       // Death from starvation
-      if (species.role === 'herbivore' && this.food < 10) {
-        const deathRate = 0.3; // 30% chance of death per individual
-        const deaths = Math.min(species.count, Math.floor(species.count * deathRate * (1 - this.food / 10)));
-        species.count -= deaths;
-        if (deaths > 0) this.addEventLog(`☠️ ${species.name}: -${deaths} (starvation)`);
-      } else if (species.role === 'carnivore' && this.food < 20) {
-        const deathRate = 0.2;
+      if (species.role === 'herbivore' && this.food < 20) {
+        const deathRate = 0.2; // Reduced from 0.3
         const deaths = Math.min(species.count, Math.floor(species.count * deathRate * (1 - this.food / 20)));
         species.count -= deaths;
-        if (deaths > 0) this.addEventLog(`☠️ ${species.name}: -${deaths} (starvation)`);
+        if (deaths > 0) this.addEventLog(`☠️ ${species.name} (${species.role}): -${deaths} (no food: ${Math.round(this.food)})`);
+      } else if (species.role === 'carnivore' && this.food < 30) {
+        const deathRate = 0.15; // Reduced from 0.2
+        const deaths = Math.min(species.count, Math.floor(species.count * deathRate * (1 - this.food / 30)));
+        species.count -= deaths;
+        if (deaths > 0) this.addEventLog(`☠️ ${species.name} (${species.role}): -${deaths} (no prey)`);
       }
       
       // Death from thirst
-      if (this.water < 10) {
+      if (this.water < 15) {
         const deathRate = 0.1;
-        const deaths = Math.min(species.count, Math.floor(species.count * deathRate * (1 - this.water / 10)));
+        const deaths = Math.min(species.count, Math.floor(species.count * deathRate * (1 - this.water / 15)));
         species.count -= deaths;
-        if (deaths > 0) this.addEventLog(`☠️ ${species.name}: -${deaths} (thirst)`);
+        if (deaths > 0) this.addEventLog(`☠️ ${species.name}: -${deaths} (thirst: ${Math.round(this.water)})`);
       }
       
       // Death from temperature
-      if (this.temperature > 40 || this.temperature < -5) {
-        const deathRate = 0.2;
+      if (this.temperature > 35 || this.temperature < 0) {
+        const deathRate = 0.15;
         const deaths = Math.min(species.count, Math.floor(species.count * deathRate));
         species.count -= deaths;
-        if (deaths > 0) this.addEventLog(`☠️ ${species.name}: -${deaths} (temperature)`);
+        if (deaths > 0) this.addEventLog(`☠️ ${species.name}: -${deaths} (temp: ${Math.round(this.temperature)}°C)`);
       }
       
       // Random death (old age, etc.)
-      if (Math.random() < 0.05) {
+      if (Math.random() < 0.02) { // Reduced from 0.05
         const deaths = Math.min(species.count, 1);
         species.count -= deaths;
-        if (deaths > 0) this.addEventLog(`☠️ ${species.name}: -${deaths} (natural)`);
+        if (deaths > 0) this.addEventLog(`☠️ ${species.name}: -${deaths} (old age)`);
       }
     });
     
@@ -763,6 +837,14 @@ export class Game {
       this.addEventLog('💀 GAME OVER: All species extinct!');
       this.showGameOver();
     }
+    
+    // Victory condition
+    if (this.turn >= 30 && totalPopulation >= 15) {
+      this.isRunning = false;
+      this.score += 1000; // Bonus for victory
+      this.addEventLog(`🏆 VICTORY: Balanced ecosystem for ${this.turn} turns! Score: ${this.score}`);
+      this.showVictory();
+    }
   }
 
   showGameOver() {
@@ -774,7 +856,24 @@ export class Game {
         <h2>Game Over</h2>
         <p>All species have gone extinct.</p>
         <p>Turns survived: ${this.turn}</p>
+        <p>Final Score: ${this.score}</p>
         <button onclick="location.reload()" class="btn">Try Again</button>
+      `;
+      modal.classList.remove('hidden');
+    }
+  }
+  
+  showVictory() {
+    const modal = document.getElementById('modal');
+    const modalBody = document.getElementById('modal-body');
+    
+    if (modal && modalBody) {
+      modalBody.innerHTML = `
+        <h2>🏆 VICTORY!</h2>
+        <p>You successfully balanced the ecosystem!</p>
+        <p>Turns: ${this.turn}</p>
+        <p>Final Score: ${this.score}</p>
+        <button onclick="location.reload()" class="btn">Play Again</button>
       `;
       modal.classList.remove('hidden');
     }
@@ -867,6 +966,52 @@ export class Game {
       }
     }
     
+    // Draw predation animations
+    this.predationAnimations.forEach((anim, index) => {
+      const size = this.cellSize;
+      const x = anim.x * size;
+      const y = anim.y * size;
+      
+      // Blood splatter effect
+      if (anim.frame < 10) {
+        this.ctx.fillStyle = 'rgba(255, 0, 0, 0.5)';
+        this.ctx.beginPath();
+        this.ctx.arc(x + size/2, y + size/2, size * 0.3, 0, Math.PI * 2);
+        this.ctx.fill();
+      }
+      
+      // Attack lines
+      if (anim.frame < 5) {
+        this.ctx.strokeStyle = 'rgba(255, 0, 0, 0.8)';
+        this.ctx.lineWidth = 3;
+        this.ctx.beginPath();
+        this.ctx.moveTo(x + size/4, y + size/4);
+        this.ctx.lineTo(x + size*0.75, y + size*0.75);
+        this.ctx.stroke();
+        this.ctx.beginPath();
+        this.ctx.moveTo(x + size*0.75, y + size/4);
+        this.ctx.lineTo(x + size/4, y + size*0.75);
+        this.ctx.stroke();
+      }
+      
+      // Bite mark
+      if (anim.frame < 15) {
+        this.ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        this.ctx.font = `${size * 0.5}px Arial`;
+        this.ctx.textAlign = 'center';
+        this.ctx.textBaseline = 'middle';
+        this.ctx.fillText('⚡', x + size/2, y + size/2);
+      }
+      
+      // Increment frame
+      anim.frame++;
+      
+      // Remove completed animations
+      if (anim.frame >= 20) {
+        this.predationAnimations.splice(index, 1);
+      }
+    });
+    
     // Draw selected tool preview
     if (this.selectedTool) {
       const x = Math.floor(this.canvas.width / this.cellSize / 2);
@@ -911,6 +1056,10 @@ export class Game {
     
     if (this.hudElements.actionsRemaining) {
       this.hudElements.actionsRemaining.textContent = `Actions: ${this.actionsRemaining}`;
+    }
+    
+    if (this.hudElements.scoreCounter) {
+      this.hudElements.scoreCounter.textContent = `Score: ${this.score}`;
     }
   }
 

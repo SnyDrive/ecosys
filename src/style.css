@@ -369,6 +369,25 @@ html, body {
   background: #1E90FF;
 }
 
+/* End Turn Button */
+#end-turn-btn {
+  background: #FFD700;
+  color: #000;
+  font-weight: bold;
+  width: auto;
+  padding: 8px 16px;
+}
+
+#end-turn-btn:hover {
+  background: #FFA500;
+}
+
+/* Score Counter */
+#score-counter {
+  font-size: 1.1rem;
+  text-shadow: 1px 1px 2px #000;
+}
+
 /* Pause Menu */
 #pause-menu {
   background: rgba(0, 0, 0, 0.8);
